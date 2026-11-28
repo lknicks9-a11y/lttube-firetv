@@ -1,0 +1,42 @@
+name: LTTube
+options:
+  bundleIdPrefix: com.lknicks
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+    CODE_SIGN_IDENTITY: ""
+    DEVELOPMENT_TEAM: ""
+# Two apps from one code base (like the Fire TV ones): LTTube (videos) and LT Music (YouTube Music).
+targets:
+  LTTube:
+    type: application
+    platform: iOS
+    sources: [LTTube]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lknicks.lttube
+        APP_DISPLAY_NAME: LTTube
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: LTTube/Info.plist
+  LTMusic:
+    type: application
+    platform: iOS
+    sources: [LTTube]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lknicks.ltmusic
+        PRODUCT_NAME: LTMusic
+        APP_DISPLAY_NAME: LT Music
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: MUSIC_APP
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: MusicIcon
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: LTTube/Info.plist

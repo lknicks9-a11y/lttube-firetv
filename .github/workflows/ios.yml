@@ -1,0 +1,40 @@
+name: Build iPhone apps
+
+# LTTube and LT Music for iPhone (ios/). Unsigned .ipa files for Sideloadly, released as "ios-<build>"
+# — never marked latest, so the Fire TV apps' updates (which use the latest release) are unaffected.
+on:
+  push:
+    branches: [main]
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+      - name: Build both apps (unsigned)
+        run: |
+          cd ios
+          for app in LTTube LTMusic; do
+            xcodebuild -project LTTube.xcodeproj -scheme "$app" -configuration Release -sdk iphoneos \
+              -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -quiet build
+            rm -rf Payload && mkdir Payload
+            cp -R "build/Build/Products/Release-iphoneos/$app.app" Payload/
+            zip -qr "../$app.ipa" Payload
+          done
+          ls -la ../*.ipa
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          T="ios-${GITHUB_RUN_NUMBER}"
+          gh release create "$T" LTTube.ipa LTMusic.ipa --title "iPhone apps (build ${GITHUB_RUN_NUMBER})" --latest=false \
+            --notes "LTTube.ipa (videos) and LTMusic.ipa (YouTube Music) for iPhone. Install each with Sideloadly — see ios/README.md."
