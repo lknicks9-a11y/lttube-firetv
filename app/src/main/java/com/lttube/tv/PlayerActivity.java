@@ -380,7 +380,10 @@ public class PlayerActivity extends FragmentActivity {
         // ---- side panel (comments / description)
         panel = new FrameLayout(this);
         panel.setVisibility(View.GONE);
-        panel.setBackgroundColor(Color.TRANSPARENT);
+        // Solid (with a soft edge toward the video): it used to be see-through, so the player's controls and the
+        // Up next videos showed through under the comments.
+        panel.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xF2202228, 0xFA1A1B20, 0xFF16171B}));
+        panel.setClickable(true);
         panelScroll = new ScrollView(this);
         panelScroll.setFillViewport(true);
         panelList = new LinearLayout(this);
@@ -858,6 +861,9 @@ public class PlayerActivity extends FragmentActivity {
 
     private void showOverlay(@Nullable View focus) {
         if (shortsMode) { videoBox.requestFocus(); return; }
+        // Comments / Description / Settings open: the controls and Up next row stay away (they used to come up
+        // under the panel, and the comments ran over the videos).
+        if (panel != null && panel.getVisibility() == View.VISIBLE) return;
         setOverlay(true);
         if (focus != null) focus.requestFocus();
         else if (getCurrentFocus() == null || !isInOverlay(getCurrentFocus())) btnPlay.requestFocus();
@@ -1283,6 +1289,10 @@ public class PlayerActivity extends FragmentActivity {
         }
         if (panel.getVisibility() != View.VISIBLE) panelFrom = getCurrentFocus();
         panel.setVisibility(View.VISIBLE);
+        panel.bringToFront(); // above the Skip / Up next notices too
+        skipNote.setVisibility(View.GONE);
+        upNextPill.setVisibility(View.GONE);
+        previewBox.setVisibility(View.GONE);
         panelScroll.scrollTo(0, 0);
         // Shorts: the Short's title and buttons step aside so the panel never covers them or the Short.
         if (shortsMode) { shortsSide.setVisibility(View.GONE); shortsHint.setVisibility(View.GONE); }
@@ -1554,46 +1564,132 @@ public class PlayerActivity extends FragmentActivity {
     private void addComments(List<CommentsInfoItem> list, boolean focusFirst) {
         View first = null;
         for (CommentsInfoItem c : list) {
-            final LinearLayout row = card(true);
-            row.setOnFocusChangeListener((v, has) -> {
-                paintCard(row, has);
-                if (has && panelList.indexOfChild(row) >= panelList.getChildCount() - 3) moreComments();
-            });
-            LinearLayout headRow = new LinearLayout(this);
-            headRow.setOrientation(LinearLayout.HORIZONTAL);
-            headRow.setGravity(Gravity.CENTER_VERTICAL);
-            ImageView av = new ImageView(this);
-            String a = Item.bestImage(c.getUploaderAvatars(), 48);
-            if (!a.isEmpty()) Glide.with(this).load(a).apply(RequestOptions.circleCropTransform()).into(av);
-            headRow.addView(av, new LinearLayout.LayoutParams(dp(30), dp(30)));
-            TextView who = text(15, Color.WHITE, true);
-            String cw = Item.niceDate(c.getTextualUploadDate(), 0);
-            who.setText((c.isPinned() ? "📌 " : "") + c.getUploaderName() + (cw.isEmpty() ? "" : "  •  " + cw));
-            who.setSingleLine(true);
-            who.setEllipsize(TextUtils.TruncateAt.END);
-            who.setPadding(dp(12), 0, 0, 0);
-            headRow.addView(who, new LinearLayout.LayoutParams(0, -2, 1f));
-            row.addView(headRow);
-            TextView body = text(16, Color.WHITE, false);
-            String txt = c.getCommentText() == null ? "" : c.getCommentText().content();
-            body.setText(txt.replaceAll("(?i)<br\\s*/?>", "\n").replaceAll("<[^>]+>", "").replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'"));
-            body.setLineSpacing(0, 1.12f);
-            body.setPadding(0, dp(8), 0, 0);
-            row.addView(body);
-            List<String> bits = new ArrayList<>();
-            if (c.getLikeCount() > 0) bits.add("👍 " + Item.count(c.getLikeCount()));
-            if (c.isHeartedByUploader()) bits.add("❤ by creator");
-            if (c.getReplyCount() > 0) bits.add(c.getReplyCount() + " replies");
-            if (!bits.isEmpty()) {
-                TextView likes = text(14, 0xFFC4C6CC, false);
-                likes.setText(TextUtils.join("    ", bits));
-                likes.setPadding(0, dp(8), 0, 0);
-                row.addView(likes);
-            }
+            final LinearLayout row = commentCard(c, false);
             panelList.addView(row);
             if (first == null) first = row;
         }
         if (focusFirst && first != null) first.requestFocus();
+    }
+
+    /** One comment as a card. A comment with replies opens them right under it (OK), and closes them again. */
+    private LinearLayout commentCard(CommentsInfoItem c, boolean reply) {
+        final LinearLayout row = card(true);
+        if (reply) {
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) row.getLayoutParams();
+            lp.leftMargin = dp(34);
+            row.setLayoutParams(lp);
+        }
+        row.setOnFocusChangeListener((v, has) -> {
+            paintCard(row, has);
+            if (!reply && has && panelList.indexOfChild(row) >= panelList.getChildCount() - 3) moreComments();
+        });
+        LinearLayout headRow = new LinearLayout(this);
+        headRow.setOrientation(LinearLayout.HORIZONTAL);
+        headRow.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView av = new ImageView(this);
+        String a = Item.bestImage(c.getUploaderAvatars(), 48);
+        if (!a.isEmpty()) Glide.with(this).load(a).apply(RequestOptions.circleCropTransform()).into(av);
+        int avs = reply ? 24 : 30;
+        headRow.addView(av, new LinearLayout.LayoutParams(dp(avs), dp(avs)));
+        TextView who = text(reply ? 14 : 15, Color.WHITE, true);
+        String cw = Item.niceDate(c.getTextualUploadDate(), 0);
+        who.setText((c.isPinned() ? "📌 " : "") + c.getUploaderName() + (cw.isEmpty() ? "" : "  •  " + cw));
+        who.setSingleLine(true);
+        who.setEllipsize(TextUtils.TruncateAt.END);
+        who.setPadding(dp(12), 0, 0, 0);
+        headRow.addView(who, new LinearLayout.LayoutParams(0, -2, 1f));
+        row.addView(headRow);
+        TextView body = text(reply ? 15 : 16, Color.WHITE, false);
+        String txt = c.getCommentText() == null ? "" : c.getCommentText().content();
+        body.setText(txt.replaceAll("(?i)<br\\s*/?>", "\n").replaceAll("<[^>]+>", "").replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'"));
+        body.setLineSpacing(0, 1.12f);
+        body.setPadding(0, dp(8), 0, 0);
+        row.addView(body);
+        List<String> bits = new ArrayList<>();
+        if (c.getLikeCount() > 0) bits.add("👍 " + Item.count(c.getLikeCount()));
+        if (c.isHeartedByUploader()) bits.add("❤ by creator");
+        final Page replies = reply ? null : c.getReplies();
+        final int n = c.getReplyCount();
+        final TextView meta = text(14, 0xFFC4C6CC, false);
+        meta.setPadding(0, dp(8), 0, 0);
+        final String base = TextUtils.join("    ", bits);
+        if (replies != null && n > 0) {
+            final String open = "▾ " + n + (n == 1 ? " reply" : " replies");
+            meta.setText(base.isEmpty() ? open : base + "    " + open);
+            meta.setTextColor(0xFF7CC4FF);
+            row.setOnClickListener(v -> toggleReplies(row, meta, base, open, replies));
+            row.addView(meta);
+        } else if (!bits.isEmpty()) {
+            meta.setText(base);
+            row.addView(meta);
+        }
+        return row;
+    }
+
+    /** Opens a comment's replies under it, or closes them. Replies come a page at a time ("Show more replies"). */
+    private void toggleReplies(LinearLayout row, TextView meta, String base, String open, Page first) {
+        @SuppressWarnings("unchecked")
+        List<View> shown = (List<View>) row.getTag(R.id.tag_replies);
+        if (shown != null) {
+            for (View v : shown) panelList.removeView(v);
+            row.setTag(R.id.tag_replies, null);
+            meta.setText(base.isEmpty() ? open : base + "    " + open);
+            return;
+        }
+        final List<View> added = new ArrayList<>();
+        row.setTag(R.id.tag_replies, added);
+        meta.setText((base.isEmpty() ? "" : base + "    ") + "▴ Hide replies");
+        loadReplies(row, added, first, panelList.indexOfChild(row) + 1);
+    }
+
+    private void loadReplies(LinearLayout row, List<View> added, Page page, int at) {
+        final String url = commentsUrl;
+        if (url == null) return;
+        final TextView loading = text(14, 0xFFBDBDBD, false);
+        loading.setText("Loading replies…");
+        loading.setPadding(dp(46), dp(6), 0, dp(10));
+        panelList.addView(loading, at);
+        added.add(loading);
+        Bg.run(() -> CommentsInfo.getMoreItems(Feeds.yt(), url, page), (pg, err) -> {
+            panelList.removeView(loading);
+            added.remove(loading);
+            if (!url.equals(commentsUrl) || row.getTag(R.id.tag_replies) != added) return; // closed meanwhile
+            if (pg == null) {
+                TextView e = text(14, 0xFFFF8A80, false);
+                e.setText("Replies couldn't be loaded: " + Bg.message(err));
+                e.setPadding(dp(46), dp(6), 0, dp(10));
+                panelList.addView(e, at);
+                added.add(e);
+                return;
+            }
+            int i = at;
+            View firstReply = null;
+            for (CommentsInfoItem r : castComments(pg)) {
+                LinearLayout card = commentCard(r, true);
+                panelList.addView(card, i++);
+                added.add(card);
+                if (firstReply == null) firstReply = card;
+            }
+            final Page next = pg.getNextPage();
+            if (next != null && Page.isValid(next)) {
+                final LinearLayout more = card(true);
+                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) more.getLayoutParams();
+                lp.leftMargin = dp(34);
+                more.setLayoutParams(lp);
+                TextView mt = text(14, 0xFF7CC4FF, true);
+                mt.setText("Show more replies");
+                more.addView(mt);
+                final int moreAt = i;
+                more.setOnClickListener(v -> {
+                    panelList.removeView(more);
+                    added.remove(more);
+                    loadReplies(row, added, next, moreAt);
+                });
+                panelList.addView(more, i);
+                added.add(more);
+            }
+            if (firstReply != null && row.hasFocus()) firstReply.requestFocus();
+        });
     }
 
     /** Write a comment (on-screen typing) and post it to YouTube as your channel. */
